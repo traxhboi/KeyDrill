@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KeyDrill</title>
+<style>
+:root{--bg:#0f1115;--fg:#e6e6e6;--mut:#8a8f98;--card:#171a21;--bd:#2a2f3b;--ok:#4ade80;--bad:#f87171;--acc:#60a5fa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:16px}
+.wrap{width:100%;max-width:960px}
+h1{font-size:18px;margin:0 0 12px;font-weight:600;letter-spacing:.5px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px;color:var(--mut);font-size:14px}
+select,button,input[type=range]{background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:6px 10px;font:inherit}
+button{cursor:pointer}button:hover{border-color:var(--acc)}
+label{display:flex;align-items:center;gap:6px}
+.stats{display:flex;gap:24px;margin:8px 0 14px;font-variant-numeric:tabular-nums}
+.stats div{display:flex;flex-direction:column}.stats b{font-size:24px;color:var(--fg)}.stats span{font-size:12px;color:var(--mut)}
+#prompt{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:22px;min-height:130px;font:24px/1.7 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+#prompt .d{color:var(--ok);opacity:.6}#prompt .c{background:var(--acc);color:#000;border-radius:3px}#prompt .e{background:var(--bad);color:#000;border-radius:3px}#prompt .t{color:var(--mut)}
+#big{font:700 72px ui-monospace,Consolas,monospace;text-align:center;line-height:1.3}
+#fing{text-align:center;color:var(--mut);font-size:14px;min-height:20px}
+#ta{width:100%;height:80px;margin-top:8px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:8px;font:inherit;display:none}
+#kb{margin:22px auto 0;display:flex;flex-direction:column;gap:6px;align-items:flex-start;width:max-content;max-width:100%}
+.row{display:flex;gap:6px}.r1{margin-left:28px}.r2{margin-left:64px}
+.key{width:52px;height:52px;border-radius:8px;background:var(--card);border:1px solid var(--bd);border-bottom:4px solid var(--fc,#444);display:flex;align-items:center;justify-content:center;font:20px ui-monospace,Consolas,monospace;transition:background .1s}
+.space{width:340px;height:44px;margin-left:110px;border-radius:8px;background:var(--card);border:1px solid var(--bd)}
+.key.next{background:var(--acc);color:#000;transform:translateY(2px)}
+.key.bad{background:var(--bad)!important;color:#000}
+.key.rev{outline:2px solid var(--ok)}
+.f0{--fc:#f472b6}.f1{--fc:#fb923c}.f2{--fc:#facc15}.f3{--fc:#4ade80}.f4{--fc:#22d3ee}.f5{--fc:#60a5fa}.f6{--fc:#a78bfa}.f7{--fc:#e879f9}
+.hint{margin-top:18px;color:var(--mut);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>KeyDrill</h1>
+  <div class="bar">
+    <select id="layout"></select>
+    <select id="mode">
+      <option value="keys">Single keys</option>
+      <option value="words">Words</option>
+      <option value="text">Custom text</option>
+    </select>
+    <label>Keys <input type="range" id="nkeys" min="4" max="33" value="8"><span id="nk">8</span></label>
+    <label><input type="checkbox" id="hide"> Hide labels (recall)</label>
+    <label><input type="checkbox" id="heat"> Heatmap</label>
+    <button id="reset">Reset stats</button>
+  </div>
+  <div class="stats">
+    <div><b id="wpm">0</b><span>WPM</span></div>
+    <div><b id="acc">100%</b><span>accuracy</span></div>
+    <div><b id="best">0</b><span>best WPM</span></div>
+    <div><b id="weak">-</b><span>weakest keys</span></div>
+  </div>
+  <div id="prompt"></div>
+  <textarea id="ta" placeholder="Paste text to practise..."></textarea>
+  <div id="fing"></div>
+  <div id="kb"></div>
+  <div class="hint">Uses physical key positions, so it works with any OS keyboard layout. Esc = restart.</div>
+</div>
+<script>
+const s=x=>x.split(' ');
+const ROWS=[
+ ['KeyQ','KeyW','KeyE','KeyR','KeyT','KeyY','KeyU','KeyI','KeyO','KeyP','BracketLeft','BracketRight'],
+ ['KeyA','KeyS','KeyD','KeyF','KeyG','KeyH','KeyJ','KeyK','KeyL','Semicolon','Quote'],
+ ['KeyZ','KeyX','KeyC','KeyV','KeyB','KeyN','KeyM','Comma','Period','Slash']];
+const LAYOUTS={
+ QWERTY:[s('q w e r t y u i o p [ ]'),s("a s d f g h j k l ; '"),s('z x c v b n m , . /')],
+ AZERTY:[s('a z e r t y u i o p ^ $'),s('q s d f g h j k l m ù'),s('w x c v b n , ; : !')],
+ QWERTZ:[s('q w e r t z u i o p ü +'),s('a s d f g h j k l ö ä'),s('y x c v b n m , . -')],
+ Dvorak:[s("' , . p y f g c r l / ="),s('a o e u i d h t n s -'),s('; q j k x b m w v z')],
+ Colemak:[s('q w f p g j l u y ; [ ]'),s("a r s t d h n e i o '"),s('z x c v b k m , . /')]
+};
+const FNAMES=['left pinky','left ring','left middle','left index','right index','right middle','right ring','right pinky'];
+const FCOLS=[[0,1,2,3,3,4,4,5,6,7,7,7],[0,1,2,3,3,4,4,5,6,7,7],[0,1,2,3,3,4,4,5,6,7]];
+const FING={};ROWS.forEach((r,ri)=>r.forEach((c,ci)=>FING[c]=FCOLS[ri][ci]));
+const ORDER=['KeyF','KeyJ','KeyD','KeyK','KeyS','KeyL','KeyA','Semicolon','KeyG','KeyH','KeyE','KeyI','KeyR','KeyU','KeyT','KeyY','KeyO','KeyW','KeyQ','KeyP','KeyV','KeyM','KeyC','Comma','KeyX','Period','KeyZ','Slash','KeyB','KeyN','Quote','BracketLeft','BracketRight'];
+const WORDS=s(`the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us is are was were been has had did said each tell does set three want air play small end put home read hand port large spin add land here must big high such follow act why ask men change went light kind off need house picture try again animal point mother world near build self earth father head stand own page should country found answer school grow study still learn plant cover food sun four between state keep eye never last let thought city tree cross farm hard start might story saw far sea draw left late run while press close night real life few north open seem together next white children begin got walk example ease paper group always music those both mark often letter until mile river car feet care second book carry took science eat room friend began idea fish mountain stop once base hear horse cut sure watch color face wood main enough plain girl usual young ready above ever red list though feel talk bird soon body dog family direct pose leave song measure door product black short numeral class wind question happen complete ship area half rock order fire south problem piece told knew pass since top whole king space heard best hour better true during hundred five remember step early hold west ground interest reach fast verb sing listen six table travel less morning ten simple several vowel toward war lay against pattern slow center love person money serve appear road map rain rule govern pull cold notice voice unit power town fine certain fly fall lead cry dark machine note wait plan figure star box noun field rest correct able pound done beauty drive stood contain front teach week final gave green oh quick develop ocean warm free minute strong special mind behind clear tail produce fact street inch multiply nothing course stay wheel full force blue object decide surface deep moon island foot system busy test record boat common gold possible plane stead dry wonder laugh thousand ago ran check game shape equate hot miss brought heat snow tire bring yes distant fill east paint language among`);
+
+// ---- state ----
+const $=id=>document.getElementById(id);
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+let S=store('keydrill-v1')||{keys:{},hist:[],cfg:{layout:'QWERTY',mode:'keys',n:8,hide:false,heat:false,text:''}};
+S.cfg=Object.assign({layout:'QWERTY',mode:'keys',n:8,hide:false,heat:false,text:''},S.cfg);
+const save=()=>store('keydrill-v1',S);
+let CH={},C2={},keyEls={},txt='',pos=0,target=null,tStart=0,startT=0,correct=0,wrong=0,errAt=-1,lastTarget=null;
+
+function applyLayout(){
+  const L=LAYOUTS[S.cfg.layout];CH={};C2={};
+  ROWS.forEach((r,ri)=>r.forEach((c,ci)=>{CH[c]=L[ri][ci];C2[L[ri][ci]]=c;}));
+}
+const kst=c=>{const d=(S.keys[S.cfg.layout]??={});return d[c]??={n:0,err:0,ms:0}};
+const active=()=>ORDER.slice(0,S.cfg.n);
+
+// ---- keyboard ----
+function buildKB(){
+  const kb=$('kb');kb.innerHTML='';
+  ROWS.forEach((r,ri)=>{const row=document.createElement('div');row.className='row r'+ri;
+    r.forEach(c=>{const k=document.createElement('div');k.className='key f'+FING[c];row.appendChild(k);keyEls[c]=k;});
+    kb.appendChild(row);});
+  const sp=document.createElement('div');sp.className='space';kb.appendChild(sp);keyEls.Space=sp;
+}
+function paintKB(nextCode,reveal){
+  for(const c in keyEls){
+    const k=keyEls[c];if(c==='Space'){k.classList.toggle('next',nextCode==='Space'&&!S.cfg.hide);continue;}
+    k.textContent=(S.cfg.hide&&!(reveal===c))?'':CH[c];
+    k.classList.toggle('next',nextCode===c&&!S.cfg.hide);
+    k.classList.toggle('rev',reveal===c);
+    const d=S.keys[S.cfg.layout]?.[c];
+    if(S.cfg.heat&&d&&(d.n+d.err)>0){const r=d.err/(d.n+d.err);k.style.background=`rgba(248,113,113,${Math.min(.85,r*2.5)})`;k.title=`${d.n} ok, ${d.err} err, ${d.n?Math.round(d.ms/d.n):0} ms`;}
+    else{k.style.background='';k.title='';}
+  }
+}
+
+// ---- content ----
+function pickKey(){
+  const a=active().filter(c=>c!==lastTarget);let tot=0;
+  const w=a.map(c=>{const d=kst(c),t=d.n+d.err,r=t?d.err/t:0,ms=d.n?d.ms/d.n:0;const x=1+6*r+ms/600+(t?0:2);tot+=x;return x;});
+  let r=Math.random()*tot;for(let i=0;i<a.length;i++){r-=w[i];if(r<=0)return a[i];}return a[0];
+}
+function weakKeys(){
+  const o=[];for(const c of ORDER){const d=S.keys[S.cfg.layout]?.[c];if(d&&d.n+d.err>=5)o.push([c,d.err/(d.n+d.err)]);}
+  o.sort((a,b)=>b[1]-a[1]);return o.slice(0,3).filter(x=>x[1]>0).map(x=>CH[x[0]]).join(' ')||'-';
+}
+function genWords(){
+  const set=new Set(active().map(c=>CH[c]));
+  let pool=WORDS.filter(w=>[...w].every(ch=>set.has(ch)));
+  const chars=[...set];const out=[];
+  for(let i=0;i<25;i++){
+    if(pool.length>=10&&Math.random()<.85)out.push(pool[Math.random()*pool.length|0]);
+    else{let n=2+(Math.random()*3|0),w='';while(n--)w+=CH[pickKey()];out.push(w);}
+  }
+  return out.join(' ');
+}
+function normCustom(t){
+  let o='';for(const c0 of t.toLowerCase()){
+    let c=c0;if(!(c in C2)){c=c.normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
+    if(c===' '||c==='\n'||c==='\t')o+=' ';else if(c.length===1&&c in C2)o+=c;}
+  return o.replace(/ +/g,' ').trim();
+}
+function newRound(){
+  pos=0;errAt=-1;correct=wrong=0;startT=0;
+  const m=S.cfg.mode;$('ta').style.display=m==='text'?'block':'none';
+  if(m==='keys'){target=pickKey();lastTarget=target;tStart=performance.now();}
+  else{txt=m==='words'?genWords():normCustom($('ta').value)||'type some text above';}
+  render();
+}
+function render(){
+  const p=$('prompt'),m=S.cfg.mode;
+  if(m==='keys'){
+    p.innerHTML='<div id="big">'+(S.cfg.hide?CH[target]:CH[target])+'</div>';
+    $('fing').textContent=S.cfg.hide?'':FNAMES[FING[target]];
+    paintKB(target);
+  }else{
+    let h='';for(let i=0;i<txt.length;i++){
+      const c=txt[i],cl=i<pos?'d':i===pos?(errAt===i?'e':'c'):'t';
+      h+=`<span class="${cl}">${c===' '&&i===pos?'␣':c===' '?' ':c.replace('<','&lt;')}</span>`;}
+    p.innerHTML=h;
+    const nc=pos<txt.length?(txt[pos]===' '?'Space':C2[txt[pos]]):null;
+    $('fing').textContent=(!S.cfg.hide&&nc&&nc!=='Space')?FNAMES[FING[nc]]:'';
+    paintKB(nc);
+  }
+  updStats();
+}
+function updStats(){
+  const min=startT?(performance.now()-startT)/60000:0;
+  $('wpm').textContent=min>0.005?Math.round(correct/5/min):0;
+  $('acc').textContent=(correct+wrong?Math.round(100*correct/(correct+wrong)):100)+'%';
+  $('best').textContent=Math.max(0,...S.hist.map(h=>h.wpm));
+  $('weak').textContent=weakKeys();
+}
+
+// ---- input ----
+function flashBad(code){
+  const k=keyEls[code];if(k){k.classList.add('bad');setTimeout(()=>k.classList.remove('bad'),150);}
+}
+function press(code){
+  const m=S.cfg.mode;if(!startT)startT=performance.now();
+  if(m==='keys'){
+    if(code==='Space')return;
+    if(code===target){
+      const d=kst(target);d.n++;d.ms+=Math.min(3000,performance.now()-tStart);correct++;
+      target=pickKey();lastTarget=target;tStart=performance.now();save();render();
+    }else{
+      kst(target).err++;wrong++;flashBad(code);save();updStats();
+      if(S.cfg.hide)paintKB(null,target);
+    }
+    return;
+  }
+  const exp=txt[pos],ec=exp===' '?'Space':C2[exp];
+  if(code===ec){
+    if(ec!=='Space'){const d=kst(ec);d.n++;}
+    correct++;pos++;errAt=-1;
+    if(pos>=txt.length){finish();return;}
+    render();
+  }else{
+    if(errAt!==pos){if(ec!=='Space')kst(ec).err++;errAt=pos;}
+    wrong++;flashBad(code);save();render();
+    if(S.cfg.hide)paintKB(null,ec);
+  }
+}
+function finish(){
+  const min=(performance.now()-startT)/60000,wpm=Math.round(correct/5/min),acc=Math.round(100*correct/(correct+wrong));
+  S.hist.push({t:Date.now(),layout:S.cfg.layout,mode:S.cfg.mode,wpm,acc});S.hist=S.hist.slice(-500);save();
+  updStats();setTimeout(newRound,900);
+}
+addEventListener('keydown',e=>{
+  if(e.target===$('ta')||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code==='Escape'){newRound();return;}
+  if(e.code!=='Space'&&!(e.code in CH))return;
+  e.preventDefault();if(e.repeat)return;
+  press(e.code);
+});
+setInterval(()=>{if(startT&&S.cfg.mode!=='keys')updStats();},500);
+
+// ---- controls ----
+const sel=$('layout');Object.keys(LAYOUTS).forEach(n=>sel.add(new Option(n,n)));
+function syncUI(){sel.value=S.cfg.layout;$('mode').value=S.cfg.mode;$('nkeys').value=S.cfg.n;$('nk').textContent=S.cfg.n;$('hide').checked=S.cfg.hide;$('heat').checked=S.cfg.heat;$('ta').value=S.cfg.text;}
+sel.onchange=()=>{S.cfg.layout=sel.value;save();applyLayout();newRound();sel.blur();};
+$('mode').onchange=e=>{S.cfg.mode=e.target.value;save();newRound();e.target.blur();};
+$('nkeys').oninput=e=>{S.cfg.n=+e.target.value;$('nk').textContent=S.cfg.n;save();newRound();};
+$('nkeys').onchange=e=>e.target.blur();
+$('hide').onchange=e=>{S.cfg.hide=e.target.checked;save();render();e.target.blur();};
+$('heat').onchange=e=>{S.cfg.heat=e.target.checked;save();render();e.target.blur();};
+$('ta').oninput=e=>{S.cfg.text=e.target.value;save();};
+$('ta').onblur=()=>{if(S.cfg.mode==='text')newRound();};
+$('reset').onclick=e=>{if(confirm('Erase all stats?')){S.keys={};S.hist=[];save();newRound();}e.target.blur();};
+
+applyLayout();buildKB();syncUI();newRound();
+</script>
+</body>
+</html>
