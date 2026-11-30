@@ -2,6 +2,8 @@
 
 An offline typing trainer for memorising a keyboard layout and typing faster. It's one HTML file with no dependencies, no build step and no network access. Open it in any browser.
 
+![KeyDrill screenshot](Screenshot_6.jpg)
+
 ## Features
 
 - **Layouts:** QWERTY, AZERTY, QWERTZ, Dvorak, Colemak. It reads physical key positions, so it works with any OS layout.
